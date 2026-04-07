@@ -13,7 +13,15 @@ def get_explainer():
         _explainer = shap.TreeExplainer(model)
     return _explainer
 
-def explain_prediction(income: float, credit_score: int, dti: float, employment_length: int) -> list:
+def explain_prediction(
+    income: float, 
+    credit_score: int, 
+    employment_length: int,
+    total_debt: float,
+    credit_card_usage: float,
+    loan_amount_requested: float,
+    existing_loans: float
+) -> list:
     """
     Use SHAP to explain the model's prediction.
     Returns a list of dictionaries with feature name and its contribution (SHAP value).
@@ -23,8 +31,11 @@ def explain_prediction(income: float, credit_score: int, dti: float, employment_
     df = pd.DataFrame([{
         'income': income,
         'credit_score': credit_score,
-        'dti': dti,
-        'employment_length': employment_length
+        'employment_length': employment_length,
+        'total_debt': total_debt,
+        'credit_card_usage': credit_card_usage,
+        'loan_amount_requested': loan_amount_requested,
+        'existing_loans': existing_loans
     }])
     
     shap_values = explainer.shap_values(df)

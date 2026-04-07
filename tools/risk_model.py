@@ -19,7 +19,15 @@ def get_model():
 
 from typing import Tuple
 
-def predict_risk(income: float, credit_score: int, dti: float, employment_length: int) -> Tuple[float, float]:
+def predict_risk(
+    income: float, 
+    credit_score: int, 
+    employment_length: int,
+    total_debt: float,
+    credit_card_usage: float,
+    loan_amount_requested: float,
+    existing_loans: float
+) -> Tuple[float, float]:
     """
     Predict the probability of loan default given user financial features.
     Returns a tuple of (risk_score, confidence_score) clamped to realistic bounds.
@@ -30,8 +38,11 @@ def predict_risk(income: float, credit_score: int, dti: float, employment_length
     df = pd.DataFrame([{
         'income': income,
         'credit_score': credit_score,
-        'dti': dti,
-        'employment_length': employment_length
+        'employment_length': employment_length,
+        'total_debt': total_debt,
+        'credit_card_usage': credit_card_usage,
+        'loan_amount_requested': loan_amount_requested,
+        'existing_loans': existing_loans
     }])
     
     # Predict probability of class 1 (Default)
@@ -40,8 +51,7 @@ def predict_risk(income: float, credit_score: int, dti: float, employment_length
     # Clamp bounds
     probability = max(0.05, min(0.95, probability))
     
-    # Compute an independent confidence metric based on distance from the 50/50 uncertainty boundary.
-    # We map this distance into a realistic [0.65, 0.99] percentage bounds so it diverges visually from Risk Score.
+    # Compute an independent confidence metric
     distance_from_uncertainty = abs(probability - 0.5) * 2
     confidence = 0.65 + (distance_from_uncertainty * 0.34)
     

@@ -7,10 +7,10 @@ const api = axios.create({
   },
 });
 
-// Loan Analysis API - Complete Integration
-export const analyzeLoanComplete = async (loanData) => {
+// Loan Analysis API - Enhanced Integration
+export const analyzeLoan = async (loanData) => {
   try {
-    const response = await api.post('/analyze-loan-complete', loanData);
+    const response = await api.post('/analyze-loan', loanData);
     return response.data;
   } catch (error) {
     console.error('Loan analysis failed:', error);
@@ -18,13 +18,13 @@ export const analyzeLoanComplete = async (loanData) => {
   }
 };
 
-// Legacy endpoint (for backward compatibility)
-export const analyzeLoan = async (loanData) => {
+// KYC Verification
+export const verifyKYC = async (kycData) => {
   try {
-    const response = await api.post('/analyze-loan', loanData);
+    const response = await api.post('/verify-kyc', kycData);
     return response.data;
   } catch (error) {
-    console.error('Loan analysis failed:', error);
+    console.error('KYC verification failed:', error);
     throw error;
   }
 };

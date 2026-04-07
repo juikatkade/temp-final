@@ -52,7 +52,7 @@ def generate_comprehensive_reasoning(decision: str, credit_score: int, dti: floa
 def decision_engine(probability: float, credit_score: int, dti: float, employment_length: int) -> Tuple[str, str]:
     """
     Make a loan decision (Approve, Review, Reject) based on the predicted probability of default.
-    Using configured dynamic thresholds.
+    Using configured dynamic thresholds and computed DTI.
     Returns (decision, rule_based_reasoning).
     """
     if probability < settings.THRESHOLD_APPROVE:

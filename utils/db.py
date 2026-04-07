@@ -14,12 +14,15 @@ db_instance = MongoDB()
 async def connect_to_db():
     try:
         logger.info(f"Connecting to MongoDB at {settings.MONGO_URI}...")
-        db_instance.client = AsyncIOMotorClient(settings.MONGO_URI)
+        db_instance.client = AsyncIOMotorClient(settings.MONGO_URI, serverSelectionTimeoutMS=5000)
         db_instance.db = db_instance.client[settings.MONGODB_DB_NAME]
+        # Forced ping to verify connection
+        await db_instance.client.admin.command('ping')
         logger.info("Successfully connected to MongoDB.")
     except Exception as e:
-        logger.error(f"Error connecting to MongoDB: {e}")
-        raise e
+        logger.warning(f"Could not connect to MongoDB: {e}. System will run with in-memory fallbacks.")
+        db_instance.client = None
+        db_instance.db = None
 
 async def close_db_connection():
     if db_instance.client:
@@ -78,7 +81,8 @@ async def create_or_update_user(user_id: str, name: str = None, email: str = Non
                 "total_applications": 0,
                 "approved_count": 0,
                 "rejected_count": 0,
-                "review_count": 0
+                "review_count": 0,
+                "kyc_verified": False
             }
             await db.users.insert_one(user_data)
             return user_data
@@ -110,3 +114,19 @@ async def update_user_stats(user_id: str, decision: str):
         logger.info(f"Updated stats for user {user_id}: {decision}")
     except Exception as e:
         logger.error(f"Error updating user stats: {e}")
+
+async def update_kyc_status(user_id: str, status: bool):
+    """Update user KYC verification status"""
+    try:
+        db = get_db()
+        if db is None:
+            return
+        
+        await db.users.update_one(
+            {"user_id": user_id},
+            {"$set": {"kyc_verified": status}},
+            upsert=True
+        )
+        logger.info(f"Updated KYC status for user {user_id}: {status}")
+    except Exception as e:
+        logger.error(f"Error updating KYC status: {e}")

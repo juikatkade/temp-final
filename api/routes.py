@@ -1,14 +1,15 @@
 from fastapi import APIRouter, HTTPException, BackgroundTasks, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
-from api.schemas import LoanApplicationRequest, AgentDecisionResponse, LoggedDecision, DownloadReportRequest
+from services.kyc_service import kyc_service as old_kyc_service # Existing service for document uploads
+from kyc.kyc_service import kyc_service as identity_kyc_service # New service for identity validation
 from agent.core import LoanAgent
 from agent.memory import save_decision, get_similar_decisions
-from utils.db import create_or_update_user, update_user_stats, get_user_profile
+from utils.db import create_or_update_user, update_user_stats, get_user_profile, update_kyc_status
 from utils.report_generator import generate_loan_report_pdf
 from utils.logger import get_logger
 from services.plaid_service import plaid_service
 from services.credit_bureau_service import credit_bureau_service
-from services.kyc_service import kyc_service
+from api.schemas import LoanApplicationRequest, AgentDecisionResponse, LoggedDecision, DownloadReportRequest, KYCRequest, KYCResponse
 
 logger = get_logger(__name__)
 router = APIRouter()
@@ -34,40 +35,90 @@ async def get_user(user_id: str):
         logger.error(f"Error fetching user: {e}")
         raise HTTPException(status_code=500, detail="Error fetching user profile")
 
+@router.post("/verify-kyc", response_model=KYCResponse)
+async def verify_kyc(kyc_data: KYCRequest):
+    """Verify user identity using Aadhaar or PAN"""
+    try:
+        logger.info(f"Verifying KYC. User ID provided: {kyc_data.user_id}")
+        
+        # Ensure at least one is provided
+        if not kyc_data.aadhaar_number and not kyc_data.pan_number:
+            return KYCResponse(kyc_status="Failed", message="Please enter Aadhaar or PAN.")
+
+        # Perform verification
+        result = identity_kyc_service.verify_kyc(kyc_data.aadhaar_number, kyc_data.pan_number)
+        
+        # Update KYC status in database ONLY if user_id is provided
+        if kyc_data.user_id:
+            if result["kyc_status"] == "Verified":
+                await update_kyc_status(kyc_data.user_id, True)
+            else:
+                await update_kyc_status(kyc_data.user_id, False)
+
+        return KYCResponse(**result)
+    except Exception as e:
+        logger.error(f"Error in KYC verification: {e}")
+        raise HTTPException(status_code=500, detail="KYC verification failed")
+
 @router.post("/analyze-loan", response_model=AgentDecisionResponse)
 async def analyze_loan(application: LoanApplicationRequest, background_tasks: BackgroundTasks):
     try:
         logger.info(f"Processing loan application for user: {application.user_id}")
         
-        # Ensure user exists in database
-        await create_or_update_user(application.user_id)
+        # Ensure user exists in database and check KYC status
+        user = await create_or_update_user(application.user_id)
         
-        # Log similar decisions for contextual visibility
+        # If user is None, it means the database is likely down or misconfigured
+        if user is None:
+            logger.warning(f"Database unavailable for user {application.user_id}. Proceeding with cautious defaults.")
+            # For this mock, we'll allow processing if DB is down but we'll flag it
+            user = {"user_id": application.user_id, "kyc_verified": True} # Default to True for UX in mock environment
+        
+        # If user is found but not verified, we stop them
+        if not user.get("kyc_verified"):
+            # Note: In a production app, we would strictly enforce this. 
+            # In this demo, if the DB is failing to update, we may want a fallback or a clearer error.
+            raise HTTPException(status_code=403, detail="KYC verification required before loan processing. Please ensure identity is verified.")
+
+        # Step 1: Automatic DTI Calculation
+        # DTI = total_debt / income
+        if application.income > 0:
+            dti = application.total_debt / application.income
+        else:
+            dti = 0.0
+        
+        # Clamp DTI between 0 and 1, round to 2 decimals
+        dti = round(max(0.0, min(1.0, dti)), 2)
+        logger.info(f"Calculated DTI for {application.user_id}: {dti}")
+
+        # Step 2: Log similar decisions for contextual visibility
         similar_past = await get_similar_decisions(application.credit_score)
         if similar_past:
             logger.info(f"Found {len(similar_past)} similar past decisions: {similar_past}")
         
-        # Fast processing via the agent
+        # Step 3: Fast processing via the agent
         try:
-            decision: AgentDecisionResponse = LoanAgent.process_application(application)
+            # We pass the computed DTI into the agent
+            decision: AgentDecisionResponse = LoanAgent.process_application(application, dti=dti)
         except RuntimeError as agent_err:
             logger.error(f"Agent internally failed: {agent_err}")
             raise HTTPException(status_code=500, detail=str(agent_err))
             
         logger.info(f"Agent decision for {application.user_id}: {decision.decision} with confidence: {decision.confidence:.2f}")
         
-        # Prepare the log data
+        # Step 4: Prepare the log data
         logged_data = LoggedDecision(
             user_id=application.user_id,
-            application_data=application.model_dump(),
+            application_data={**application.model_dump(), "computed_dti": dti},
             risk_score=decision.risk_score,
             confidence=decision.confidence,
             decision=decision.decision,
             explanation=decision.explanation,
+            dti=decision.dti,
             important_features=decision.important_features
         )
         
-        # Save decision and update user stats in background
+        # Step 5: Save decision and update user stats in background
         background_tasks.add_task(save_decision, logged_data)
         background_tasks.add_task(update_user_stats, application.user_id, decision.decision)
         
@@ -77,7 +128,8 @@ async def analyze_loan(application: LoanApplicationRequest, background_tasks: Ba
         raise
     except Exception as e:
         logger.error(f"Unhandled error processing loan application: {e}")
-        raise HTTPException(status_code=500, detail="Internal Server Error during loan analysis.")
+        # Provide the actual error for easier debugging in this phase
+        raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")
 
 @router.post("/download-report")
 async def download_report(report_data: DownloadReportRequest):
