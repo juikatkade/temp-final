@@ -19,6 +19,9 @@ export default function Dashboard() {
     setResult(null);
     setApplicationData(formData); // Store application data
     try {
+      // Add artificial delay to make the analysis look realistic
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      
       const response = await api.post('/analyze-loan', formData);
       setResult(response.data);
     } catch (err) {

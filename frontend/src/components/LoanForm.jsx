@@ -4,7 +4,7 @@ import { verifyKYC } from '../services/api';
 
 export default function LoanForm({ onSubmit, isLoading }) {
   const [formData, setFormData] = useState({
-    user_id: '',
+    cifNumber: '',
     income: '',
     credit_score: '',
     employment_length: '',
@@ -50,24 +50,24 @@ export default function LoanForm({ onSubmit, isLoading }) {
     setKycSuccess(null);
   };
 
-  // Sync KYC if user_id is entered after verification
+  // Sync KYC if cifNumber is entered after verification
   React.useEffect(() => {
-    if (isKYCVerified && formData.user_id && !kycLoading) {
+    if (isKYCVerified && formData.cifNumber && !kycLoading) {
       const syncKYC = async () => {
         try {
           await verifyKYC({
-            user_id: formData.user_id,
+            user_id: formData.cifNumber,
             aadhaar_number: kycData.aadhaar_number || null,
             pan_number: kycData.pan_number || null
           });
-          console.log("KYC synced with User ID");
+          console.log("KYC synced with CIF Number");
         } catch (err) {
           console.error("Late KYC sync failed", err);
         }
       };
       syncKYC();
     }
-  }, [formData.user_id, isKYCVerified]);
+  }, [formData.cifNumber, isKYCVerified]);
 
   const handleVerifyKYC = async () => {
     if (!kycData.aadhaar_number && !kycData.pan_number) {
@@ -79,7 +79,7 @@ export default function LoanForm({ onSubmit, isLoading }) {
     setKycError(null);
     try {
       const result = await verifyKYC({
-        user_id: formData.user_id || null,
+        user_id: formData.cifNumber || null,
         aadhaar_number: kycData.aadhaar_number || null,
         pan_number: kycData.pan_number || null
       });
@@ -157,7 +157,7 @@ export default function LoanForm({ onSubmit, isLoading }) {
 
     // Step 3: Proceed with normal loan analysis
     const submissionData = {
-      user_id: formData.user_id,
+      user_id: formData.cifNumber,
       income: Number(formData.income),
       credit_score: parseInt(formData.credit_score, 10),
       employment_length: parseInt(formData.employment_length, 10),
@@ -175,7 +175,7 @@ export default function LoanForm({ onSubmit, isLoading }) {
 
   const handleReset = () => {
     setFormData({
-      user_id: '',
+      cifNumber: '',
       income: '',
       credit_score: '',
       employment_length: '',
@@ -294,15 +294,15 @@ export default function LoanForm({ onSubmit, isLoading }) {
           )}
 
           <div>
-            <label className="block text-xs font-semibold tracking-wider text-slate-400 mb-2 uppercase">Reference Handler (User ID)</label>
+            <label className="block text-xs font-semibold tracking-wider text-slate-400 mb-2 uppercase">CIF NUMBER (CUSTOMER ID)</label>
             <input 
               required 
-              name="user_id"
+              name="cifNumber"
               type="text" 
-              value={formData.user_id}
+              value={formData.cifNumber}
               onChange={handleChange}
               className="w-full bg-slate-900/60 border border-white/10 rounded-xl p-4 text-white placeholder-slate-600 focus:bg-slate-900 focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 outline-none transition-all duration-300 shadow-inner"
-              placeholder="e.g. USR-0992X" 
+              placeholder="e.g. 85930291044" 
             />
           </div>
 
