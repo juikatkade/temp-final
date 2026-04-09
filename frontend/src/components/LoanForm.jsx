@@ -131,7 +131,8 @@ export default function LoanForm({ onSubmit, isLoading }) {
       formDataPayslip.append('claimed_income', formData.income);
       formDataPayslip.append('document', payslipFile);
 
-      const verifyResponse = await fetch('http://localhost:8000/verify-income', {
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+      const verifyResponse = await fetch(`${apiUrl}/verify-income`, {
         method: 'POST',
         body: formDataPayslip
       });

@@ -25,7 +25,8 @@ export default function Dashboard() {
       const response = await api.post('/analyze-loan', formData);
       setResult(response.data);
     } catch (err) {
-      setError(err.response?.data?.detail || "Failed to reach the AI Underwriting service. Please ensure the backend is running at http://localhost:8000.");
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+      setError(err.response?.data?.detail || `Failed to reach the AI Underwriting service. Please ensure the backend is running at ${apiUrl}.`);
     } finally {
       setLoading(false);
     }
